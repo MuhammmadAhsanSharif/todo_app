@@ -4,15 +4,21 @@ dns.setServers(["8.8.8.8", "8.8.4.4"]);
 import express from "express";
 import dotenv from "dotenv/config";
 import mongoose from "mongoose";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 // instantiate express
 const app = express();
 
-// config ejs
+// config ejs (Vercel ke liye explicit path)
 app.set("view engine", "ejs");
+app.set("views", path.join(__dirname, "views"));
 
 // Serve static files from the "public" directory
-app.use(express.static("public"));
+app.use(express.static(path.join(__dirname, "public")));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 
@@ -33,34 +39,50 @@ const todoSchema = new mongoose.Schema({
   },
 });
 
-const Todo = mongoose.model("Todo", todoSchema);
+const Todo = mongoose.models.Todo || mongoose.model("Todo", todoSchema);
+
+// MongoDB Connection
+mongoose
+  .connect(process.env.MONGO_URI)
+  .then(() => console.log("connected to database"))
+  .catch((e) => console.error(`${e}: error while connecting to database`));
 
 // 1. Read All & Search
 app.get("/", async (req, res) => {
-  const search = req.query.search;
+  try {
+    const search = req.query.search;
 
-  let todos;
-  if (search) {
-    todos = await Todo.find({
-      $or: [
-        { title: { $regex: search, $options: "i" } },
-        { description: { $regex: search, $options: "i" } },
-      ],
-    });
-  } else {
-    todos = await Todo.find();
+    let todos;
+    if (search) {
+      todos = await Todo.find({
+        $or: [
+          { title: { $regex: search, $options: "i" } },
+          { description: { $regex: search, $options: "i" } },
+        ],
+      });
+    } else {
+      todos = await Todo.find();
+    }
+
+    res.render("home", { todos, search });
+  } catch (err) {
+    console.error(err);
+    res.status(500).send("Error: " + err.message);
   }
-
-  res.render("home", { todos, search });
 });
 
 // 2. Create
 app.post("/todo", async (req, res) => {
-  await Todo.create({
-    title: req.body.title?.trim(),
-    description: req.body.description?.trim(),
-  });
-  res.redirect("/");
+  try {
+    await Todo.create({
+      title: req.body.title?.trim(),
+      description: req.body.description?.trim(),
+    });
+    res.redirect("/");
+  } catch (err) {
+    console.error(err);
+    res.status(500).send("Error creating todo");
+  }
 });
 
 // 3. Update Todo
@@ -88,15 +110,10 @@ app.delete("/todo/:id", async (req, res) => {
   }
 });
 
-mongoose
-  .connect(process.env.MONGO_URI)
-  .then(() => {
-    console.log("connected to database");
+if (process.env.NODE_ENV !== "production") {
+  app.listen(4000, () =>
+    console.log(`Server is running at http://localhost:4000`),
+  );
+}
 
-    app.listen(4000, () =>
-      console.log(`Server is running at http://localhost:4000`),
-    );
-  })
-  .catch((e) => console.error(`${e}: error while connecting to database`));
-
-  export default app;
+export default app;
