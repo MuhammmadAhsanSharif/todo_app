@@ -10,14 +10,11 @@ import { fileURLToPath } from "url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// instantiate express
 const app = express();
 
-// config ejs (Vercel ke liye explicit path)
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
 
-// Serve static files from the "public" directory
 app.use(express.static(path.join(__dirname, "public")));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
@@ -41,15 +38,16 @@ const todoSchema = new mongoose.Schema({
 
 const Todo = mongoose.models.Todo || mongoose.model("Todo", todoSchema);
 
-// MongoDB Connection
-mongoose
-  .connect(process.env.MONGO_URI)
-  .then(() => console.log("connected to database"))
-  .catch((e) => console.error(`${e}: error while connecting to database`));
+// Serverless ke liye database connection helper
+async function connectDB() {
+  if (mongoose.connection.readyState === 1) return;
+  await mongoose.connect(process.env.MONGO_URI);
+}
 
 // 1. Read All & Search
 app.get("/", async (req, res) => {
   try {
+    await connectDB();
     const search = req.query.search;
 
     let todos;
@@ -74,6 +72,7 @@ app.get("/", async (req, res) => {
 // 2. Create
 app.post("/todo", async (req, res) => {
   try {
+    await connectDB();
     await Todo.create({
       title: req.body.title?.trim(),
       description: req.body.description?.trim(),
@@ -81,13 +80,14 @@ app.post("/todo", async (req, res) => {
     res.redirect("/");
   } catch (err) {
     console.error(err);
-    res.status(500).send("Error creating todo");
+    res.status(500).send("Error creating todo: " + err.message);
   }
 });
 
 // 3. Update Todo
 app.post("/todo/:id", async (req, res) => {
   try {
+    await connectDB();
     await Todo.findByIdAndUpdate(req.params.id, {
       title: req.body.title?.trim(),
       description: req.body.description?.trim(),
@@ -102,6 +102,7 @@ app.post("/todo/:id", async (req, res) => {
 // 4. Delete Todo
 app.delete("/todo/:id", async (req, res) => {
   try {
+    await connectDB();
     await Todo.findByIdAndDelete(req.params.id);
     res.status(200).json({ success: true });
   } catch (err) {
@@ -111,9 +112,11 @@ app.delete("/todo/:id", async (req, res) => {
 });
 
 if (process.env.NODE_ENV !== "production") {
-  app.listen(4000, () =>
-    console.log(`Server is running at http://localhost:4000`),
-  );
+  connectDB().then(() => {
+    app.listen(4000, () =>
+      console.log(`Server is running at http://localhost:4000`),
+    );
+  });
 }
 
 export default app;
