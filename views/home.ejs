@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Todo Application</title>
+    <link rel="stylesheet" href="/global.css" />
+  </head>
+  <body>
+    <div class="main-wrapper">
+      <!-- Header -->
+      <header class="app-header">
+        <h1>Todo App</h1>
+      </header>
+
+      <!-- Insert & Search Bar -->
+      <section class="controls-bar">
+        <!-- Insert Form -> POST /todo -->
+        <form action="/todo" method="POST" class="insert-form">
+          <input
+            type="text"
+            name="title"
+            placeholder="Todo title..."
+            required
+          />
+          <input
+            type="text"
+            name="description"
+            placeholder="Description..."
+          />
+          <button type="submit" class="btn-primary">Add Todo</button>
+        </form>
+
+        <!-- Search Form -> GET / -->
+        <form action="/" method="GET" class="search-form">
+          <input
+            type="text"
+            name="search"
+            value="<%= typeof search !== 'undefined' ? search : '' %>"
+            placeholder="Search by title or description..."
+          />
+          <button type="submit" class="btn-secondary">Search</button>
+          <% if (typeof search !== 'undefined' && search) { %>
+            <a href="/" class="btn-clear">Clear</a>
+          <% } %>
+        </form>
+      </section>
+
+      <!-- Todo Cards Grid -->
+      <div class="todo-container">
+        <% if (todos.length === 0) { %>
+          <p class="empty-msg">No todos found.</p>
+        <% } %>
+
+        <% todos.forEach(todo => { %>
+          <div class="todo-card">
+            <!-- View Mode -->
+            <div id="view-<%= todo._id %>">
+              <h3><%= todo.title %></h3>
+              <p class="desc"><%= todo.description %></p>
+              <p class="date"><%= todo.date.toString() %></p>
+
+              <div class="card-actions">
+                <button type="button" onclick="toggleEdit('<%= todo._id %>')">
+                  Edit
+                </button>
+                <button type="button" onclick="deleteTodo('<%= todo._id %>')">
+                  Remove
+                </button>
+              </div>
+            </div>
+
+            <!-- Edit Mode -> POST /todo/:id -->
+            <form
+              id="edit-<%= todo._id %>"
+              action="/todo/<%= todo._id %>"
+              method="POST"
+              style="display: none; flex-direction: column; gap: 8px;"
+            >
+              <input
+                type="text"
+                name="title"
+                value="<%= todo.title %>"
+                required
+              />
+              <input
+                type="text"
+                name="description"
+                value="<%= todo.description %>"
+              />
+              <div class="card-actions">
+                <button type="submit">Save</button>
+                <button type="button" onclick="toggleEdit('<%= todo._id %>')">
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        <% }) %>
+      </div>
+    </div>
+
+    <script>
+      function toggleEdit(id) {
+        const viewBox = document.getElementById("view-" + id);
+        const editBox = document.getElementById("edit-" + id);
+        if (editBox.style.display === "none") {
+          viewBox.style.display = "none";
+          editBox.style.display = "flex";
+        } else {
+          editBox.style.display = "none";
+          viewBox.style.display = "block";
+        }
+      }
+
+      async function deleteTodo(id) {
+        const res = await fetch("/todo/" + id, { method: "DELETE" });
+        const data = await res.json();
+        if (data.success) {
+          window.location.reload();
+        }
+      }
+    </script>
+  </body>
+</html>
